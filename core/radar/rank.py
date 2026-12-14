@@ -18,7 +18,8 @@ INTEREST_KEYWORDS = {
     "ai_ml": ["ai", "ml", "genai", "gen ai", "llm", "agent", "machine learning",
               "deep learning", "artificial intelligence", "neural"],
     "web": ["web", "frontend", "front-end", "fullstack", "full-stack", "backend", "website"],
-    "web3": ["blockchain", "web3", "ethereum", "crypto", "solidity", "defi", "nft", "wallet"],
+    # 'crypto' omitted on purpose: in CTFs it means cryptography, not cryptocurrency.
+    "web3": ["blockchain", "web3", "ethereum", "cryptocurrency", "solidity", "defi", "nft"],
     "security": ["ctf", "security", "cyber", "infosec", "hacking", "pentest", "exploit"],
     "design": ["design", "ui", "ux", "figma", "product design"],
     "mobile": ["mobile", "android", "ios", "flutter", "react native", "app dev"],
