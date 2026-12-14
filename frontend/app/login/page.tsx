@@ -15,7 +15,7 @@ export default function LoginPage() {
           <p className="text-sm text-muted-foreground">Hackathon Radar</p>
           <h1 className="text-2xl font-semibold tracking-tight">Sign in with email</h1>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5">
           <div className="grid gap-2">
             <Label htmlFor="email">Email address</Label>
             <Input
@@ -27,10 +27,25 @@ export default function LoginPage() {
             />
           </div>
           <Button className="w-full" type="button" disabled aria-describedby="login-status">
-            Continue with email
+            Send verification code
           </Button>
+          <div className="grid gap-2 border-t pt-4">
+            <Label htmlFor="verification-code">Verification code</Label>
+            <Input
+              id="verification-code"
+              name="verification-code"
+              type="text"
+              autoComplete="one-time-code"
+              spellCheck={false}
+              disabled
+              aria-describedby="login-status"
+            />
+            <Button className="mt-1 w-full" type="button" disabled aria-describedby="login-status">
+              Verify and sign in
+            </Button>
+          </div>
           <p id="login-status" className="text-sm text-muted-foreground">
-            Email sign-in is not available yet.
+            Email verification is not connected yet.
           </p>
         </CardContent>
         <CardFooter>
