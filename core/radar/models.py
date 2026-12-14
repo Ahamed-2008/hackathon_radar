@@ -78,6 +78,7 @@ class Event(BaseModel):
     score_breakdown: Optional[dict[str, float]] = None  # interest, urgency, fit, prize
     rank_explanation: Optional[str] = None
     raw_text: Optional[str] = None           # kept for quote verification; not exported
+    status_hint: Optional[str] = None        # internal: source's own status word; not exported
 
 
 class SourceReport(BaseModel):

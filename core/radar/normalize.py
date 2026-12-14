@@ -269,6 +269,7 @@ def build_event(raw: RawEvent, now: datetime) -> Optional[Event]:
         sources=[SourceLink(source=raw.source, url=raw.source_url, retrieved_at=now)],
         retrieved_at=now,
         raw_text=raw.raw_text,
+        status_hint=(raw.status_hint or None),
     )
 
 
