@@ -4,4 +4,6 @@ The dashboard uses Next.js, React, TypeScript, Tailwind CSS, and shadcn/ui. The 
 
 From this directory, install with `yarn install --frozen-lockfile` and run `yarn dev`. Open http://localhost:3000.
 
-Live search is disabled while the pipeline contract is pending. The results and source activity panels show their initial states.
+Start the FastAPI pipeline separately at http://localhost:8000. The API URL can be overridden with `NEXT_PUBLIC_RADAR_API_URL` in `.env.local`. Include the frontend origin in the backend's `CORS_ORIGINS`.
+
+The dashboard sends a student profile, listens to the run's SSE stream, then loads the ranked results. Verification, re-ranking, and downloads depend on their respective backend milestones. A 501 response is shown as an unavailable feature.
