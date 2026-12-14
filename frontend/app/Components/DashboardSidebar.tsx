@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { Activity, List, LogIn, PanelLeftClose, PanelLeftOpen, Radar } from "lucide-react";
+import { Activity, List, LogOut, PanelLeftClose, PanelLeftOpen, Radar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToggleSidebar } from "@/utils/states";
 
@@ -43,12 +42,12 @@ export default function DashboardSidebar() {
             </a>
           </Button>
         ))}
-        <Button asChild variant="ghost" className="justify-start gap-2 px-2">
-          <Link href="/login" title="Sign in">
-            <LogIn className="h-4 w-4 shrink-0" aria-hidden />
-            <span className={collapsed ? "md:sr-only" : undefined}>Sign in</span>
-          </Link>
-        </Button>
+        <form action="/api/auth/sign-out" method="post">
+          <Button type="submit" variant="ghost" className="w-full justify-start gap-2 px-2" title="Sign out">
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+            <span className={collapsed ? "md:sr-only" : undefined}>Sign out</span>
+          </Button>
+        </form>
       </nav>
     </aside>
   );
