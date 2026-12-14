@@ -118,11 +118,20 @@ def test_unknown_run_is_404():
 def test_route_contract_states(monkeypatch):
     monkeypatch.setattr(pipeline_mod, "SOURCES", {"faketest": _fake_collect})
     prof = {"year_of_study": 2, "team_size": 2, "interests": ["web"]}
-    run_id = client.post("/api/runs", json=prof).json()["run_id"]
-    # Exports arrive in M6 -> still 501
-    assert client.get(f"/api/runs/{run_id}/export.csv").status_code == 501
-    # Rerank is implemented in M5 and is purely local (no re-scrape) -> 200
-    r = client.post(f"/api/runs/{run_id}/rerank", json=prof)
-    assert r.status_code == 200
-    body = r.json()
-    assert "events" in body and "excluded" in body
+    with TestClient(app) as c:
+        run_id = c.post("/api/runs", json=prof).json()["run_id"]
+        # let the (fake, offline) run finish so exports have the event
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if c.get(f"/api/runs/{run_id}").json()["status"] in ("done", "error"):
+                break
+            time.sleep(0.1)
+        # Rerank: local, no re-scrape -> 200
+        r = c.post(f"/api/runs/{run_id}/rerank", json=prof)
+        assert r.status_code == 200 and "events" in r.json() and "excluded" in r.json()
+        # Exports (M6)
+        assert c.get(f"/api/runs/{run_id}/export.csv").status_code == 200
+        assert c.get(f"/api/runs/{run_id}/export.json").status_code == 200
+        ics = c.get(f"/api/runs/{run_id}/export.ics")
+        assert ics.status_code == 200 and "BEGIN:VCALENDAR" in ics.text
+        assert c.get(f"/api/runs/{run_id}/digest").status_code == 200

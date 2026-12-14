@@ -19,10 +19,10 @@ from datetime import datetime
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sse_starlette.sse import EventSourceResponse
 
-from . import config
+from . import config, export
 from .eligibility import relabel_with_rules
 from .models import Profile, RunState
 from .pipeline import run_pipeline
@@ -145,14 +145,7 @@ async def stream_run(run_id: str):
     return EventSourceResponse(gen())
 
 
-# ---- Not-yet-implemented section-9 routes (contract visible in /docs) ------
-def _not_yet(milestone: str):
-    return JSONResponse(
-        status_code=501,
-        content={"detail": f"Not implemented yet (arrives in {milestone})"},
-    )
-
-
+# ---- Verification / rerank / exports (section 9) ---------------------------
 @app.post("/api/runs/{run_id}/verify-sample")
 async def verify_sample_endpoint(run_id: str, n: int = 10):
     run = _get_run(run_id)
@@ -181,25 +174,33 @@ async def rerank(run_id: str, profile: Profile):
     }
 
 
+def _attach(content: str, media_type: str, filename: str) -> Response:
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @app.get("/api/runs/{run_id}/export.csv")
 async def export_csv(run_id: str):
-    _get_run(run_id)
-    return _not_yet("M6")
+    run = _get_run(run_id)
+    return _attach(export.to_csv(run.state), "text/csv", f"hackathons_{run_id}.csv")
 
 
 @app.get("/api/runs/{run_id}/export.json")
 async def export_json(run_id: str):
-    _get_run(run_id)
-    return _not_yet("M6")
+    run = _get_run(run_id)
+    return JSONResponse(export.to_json(run.state))
 
 
 @app.get("/api/runs/{run_id}/export.ics")
 async def export_ics(run_id: str):
-    _get_run(run_id)
-    return _not_yet("M6")
+    run = _get_run(run_id)
+    return _attach(export.to_ics(run.state), "text/calendar", f"hackathons_{run_id}.ics")
 
 
 @app.get("/api/runs/{run_id}/digest")
 async def digest(run_id: str):
-    _get_run(run_id)
-    return _not_yet("M6")
+    run = _get_run(run_id)
+    return PlainTextResponse(export.to_digest(run.state))
