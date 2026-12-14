@@ -1,0 +1,20 @@
+# Secrets
+.env
+.env.local
+
+# Runtime cache (created at runtime; never committed — contains fetched page data)
+cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+.mypy_cache/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
