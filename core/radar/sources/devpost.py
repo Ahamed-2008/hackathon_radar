@@ -68,6 +68,11 @@ def _item_to_raw(it: dict) -> RawEvent | None:
 
     themes = [t.get("name") for t in (it.get("themes") or []) if t.get("name")]
 
+    elig_text = None
+    if it.get("invite_only"):
+        desc = (it.get("eligibility_requirement_invite_only_description") or "").strip()
+        elig_text = f"Invite only. {desc}".strip() if desc else "Invite only."
+
     return RawEvent(
         source="devpost",
         source_url=it.get("url") or "https://devpost.com",
@@ -81,7 +86,7 @@ def _item_to_raw(it: dict) -> RawEvent | None:
         mode=mode_val,
         region=region_val,
         venue=region_val,
-        eligibility_text=(it.get("eligibility_requirement_invite_only_description") or None),
+        eligibility_text=elig_text,
         prize_pool=prize_text,
         themes=themes,
         event_url=it.get("url"),

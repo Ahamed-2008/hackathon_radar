@@ -14,6 +14,7 @@ from typing import Awaitable, Callable
 
 from . import config
 from .dedup import dedup_events
+from .eligibility import label_events
 from .models import Event, RawEvent, RunState, SourceReport
 from .normalize import build_event, keep_in_window
 from .sources import SOURCES, SourceContext
@@ -23,7 +24,7 @@ from .tinyfish_client import RadarTinyFish, TinyFishAllowanceExhausted
 Emit = Callable[[dict], Awaitable[None]]
 
 STAGES = ["discovery", "extraction", "normalise", "dedup", "eligibility", "verify", "rank"]
-STAGES_AFTER = ["eligibility", "verify", "rank"]
+STAGES_AFTER = ["verify", "rank"]
 _TOOL_USED = {s: "fetch" for s in ("devpost", "unstop", "devfolio", "ctftime", "mlh")}
 _TOOL_USED["luma"] = "search+fetch"
 SOURCE_TIMEOUT_S = 60
@@ -91,7 +92,11 @@ async def run_pipeline(run: RunState, emit: Emit, client: RadarTinyFish) -> None
             # Pre-verification pass; M5 re-runs this with verify results.
             ev.status, ev.status_reason, ev.days_remaining = compute_status(ev, now, verified=False)
 
-        # ---- eligibility / verify / rank (filled in M4-M5) -----------------
+        # ---- eligibility (rules -> LLM -> quote verification) --------------
+        await emit({"type": "stage", "stage": "eligibility"})
+        events = await label_events(events, run.profile)
+
+        # ---- verify / rank (filled in M5) ----------------------------------
         for stage in STAGES_AFTER:
             await emit({"type": "stage", "stage": stage})
 

@@ -47,7 +47,7 @@ SOURCES: dict[str, Collect] = {}
 
 
 def _register():
-    from . import ctftime, devfolio, devpost, mlh, unstop  # noqa: WPS433
+    from . import ctftime, devfolio, devpost, luma, mlh, unstop  # noqa: WPS433
 
     SOURCES.update({
         "devpost": devpost.collect,
@@ -55,7 +55,7 @@ def _register():
         "devfolio": devfolio.collect,
         "ctftime": ctftime.collect,
         "mlh": mlh.collect,
-        # luma is added in M4
+        "luma": luma.collect,
     })
 
 
