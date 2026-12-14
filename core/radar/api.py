@@ -23,9 +23,12 @@ from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
 from . import config
+from .eligibility import relabel_with_rules
 from .models import Profile, RunState
 from .pipeline import run_pipeline
+from .rank import rank_events
 from .tinyfish_client import RadarTinyFish
+from .verify import verify_sample
 
 app = FastAPI(title="Hackathon Radar API", version="0.1.0 (M1)")
 
@@ -151,15 +154,31 @@ def _not_yet(milestone: str):
 
 
 @app.post("/api/runs/{run_id}/verify-sample")
-async def verify_sample(run_id: str, n: int = 10):
-    _get_run(run_id)
-    return _not_yet("M5")
+async def verify_sample_endpoint(run_id: str, n: int = 10):
+    run = _get_run(run_id)
+    client = RadarTinyFish()
+    table = await verify_sample(run.state.events, client, n=n)
+    return {"run_id": run_id, "checked": len(table), "results": table, "calls": client.calls}
 
 
 @app.post("/api/runs/{run_id}/rerank")
 async def rerank(run_id: str, profile: Profile):
-    _get_run(run_id)
-    return _not_yet("M5")
+    """Re-rank the cached events for a new profile, with no re-scraping.
+
+    Profile-dependent eligibility rules are re-applied locally (no LLM); the
+    stored run is left untouched so A-vs-B toggling is non-destructive."""
+    run = _get_run(run_id)
+    pool = [e.model_copy(deep=True) for e in (run.state.events + run.state.excluded)]
+    relabel_with_rules(pool, profile)
+    included, excluded = rank_events(pool, profile)
+    return {
+        "status": run.state.status,
+        "profile": profile,
+        "events": included,
+        "excluded": excluded,
+        "sources": run.state.sources,
+        "calls": run.state.calls,
+    }
 
 
 @app.get("/api/runs/{run_id}/export.csv")

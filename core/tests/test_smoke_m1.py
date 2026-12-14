@@ -115,9 +115,14 @@ def test_unknown_run_is_404():
     assert client.get("/api/runs/nope").status_code == 404
 
 
-def test_unimplemented_routes_declare_contract(monkeypatch):
+def test_route_contract_states(monkeypatch):
     monkeypatch.setattr(pipeline_mod, "SOURCES", {"faketest": _fake_collect})
     prof = {"year_of_study": 2, "team_size": 2, "interests": ["web"]}
     run_id = client.post("/api/runs", json=prof).json()["run_id"]
+    # Exports arrive in M6 -> still 501
     assert client.get(f"/api/runs/{run_id}/export.csv").status_code == 501
-    assert client.post(f"/api/runs/{run_id}/rerank", json=prof).status_code == 501
+    # Rerank is implemented in M5 and is purely local (no re-scrape) -> 200
+    r = client.post(f"/api/runs/{run_id}/rerank", json=prof)
+    assert r.status_code == 200
+    body = r.json()
+    assert "events" in body and "excluded" in body

@@ -155,6 +155,18 @@ def _build_prompt(batch: list[Event], profile: Profile) -> str:
     )
 
 
+def relabel_with_rules(events: list[Event], profile: Profile) -> list[Event]:
+    """Re-apply the (local, instant) rules for a new profile — used by /rerank so
+    profile-dependent labels (team size, year, women_only_ok) update without a
+    re-scrape or any LLM call. Existing LLM labels are kept when no rule fires."""
+    for ev in events:
+        decided = apply_rules(ev, profile)
+        if decided:
+            ev.eligibility_label, ev.eligibility_reason, ev.eligibility_quote = decided
+            ev.quote_verified = True
+    return events
+
+
 async def label_events(events: list[Event], profile: Profile) -> list[Event]:
     todo_llm: list[Event] = []
 

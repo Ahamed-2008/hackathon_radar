@@ -17,14 +17,15 @@ from .dedup import dedup_events
 from .eligibility import label_events
 from .models import Event, RawEvent, RunState, SourceReport
 from .normalize import build_event, keep_in_window
+from .rank import rank_events
 from .sources import SOURCES, SourceContext
 from .status import compute_status
 from .tinyfish_client import RadarTinyFish, TinyFishAllowanceExhausted
+from .verify import verify_events
 
 Emit = Callable[[dict], Awaitable[None]]
 
 STAGES = ["discovery", "extraction", "normalise", "dedup", "eligibility", "verify", "rank"]
-STAGES_AFTER = ["verify", "rank"]
 _TOOL_USED = {s: "fetch" for s in ("devpost", "unstop", "devfolio", "ctftime", "mlh")}
 _TOOL_USED["luma"] = "search+fetch"
 SOURCE_TIMEOUT_S = 60
@@ -96,11 +97,16 @@ async def run_pipeline(run: RunState, emit: Emit, client: RadarTinyFish) -> None
         await emit({"type": "stage", "stage": "eligibility"})
         events = await label_events(events, run.profile)
 
-        # ---- verify / rank (filled in M5) ----------------------------------
-        for stage in STAGES_AFTER:
-            await emit({"type": "stage", "stage": stage})
+        # ---- verify (re-open top candidate links, set final status) --------
+        await emit({"type": "stage", "stage": "verify"})
+        events = await verify_events(events, client, run.profile)
 
-        run.events = events
+        # ---- rank (weighted score + excluded list) -------------------------
+        await emit({"type": "stage", "stage": "rank"})
+        included, excluded = rank_events(events, run.profile)
+
+        run.events = included
+        run.excluded = excluded
         run.calls = client.calls
         run.status = "done"
         run.finished_at = datetime.now(config.IST)
