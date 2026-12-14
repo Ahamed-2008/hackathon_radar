@@ -1,10 +1,10 @@
 """Pipeline orchestration.
 
-M1: a skeleton that walks the real stage sequence and emits `stage` events,
-plus a single free connectivity search so the trace panel shows real
-`tool_call` events. Later milestones replace the body of each stage with the
-real discovery / extraction / normalise / dedup / eligibility / verify / rank
-work; the stage names and event contract stay the same for the UI.
+M2: discovery (all sources concurrently, Semaphore(4), 60s each) -> extraction
+(deferred detail pages) -> normalise (build Event + window filter). dedup,
+eligibility, verify and rank are emitted as stages but are pass-throughs until
+M3-M5. The SSE event contract (stage / source_started / source_done /
+partial_events / tool_call / done / error) is stable for the UI.
 """
 from __future__ import annotations
 
@@ -13,39 +13,80 @@ from datetime import datetime
 from typing import Awaitable, Callable
 
 from . import config
-from .models import RunState
-from .tinyfish_client import RadarTinyFish
+from .models import Event, RawEvent, RunState, SourceReport
+from .normalize import build_event, keep_in_window
+from .sources import SOURCES, SourceContext
+from .tinyfish_client import RadarTinyFish, TinyFishAllowanceExhausted
 
 Emit = Callable[[dict], Awaitable[None]]
 
-# The stages the UI trace panel expects, in order (PLAN.md section 9).
 STAGES = ["discovery", "extraction", "normalise", "dedup", "eligibility", "verify", "rank"]
+STAGES_AFTER = ["dedup", "eligibility", "verify", "rank"]
+_TOOL_USED = {s: "fetch" for s in ("devpost", "unstop", "devfolio", "ctftime", "mlh")}
+_TOOL_USED["luma"] = "search+fetch"
+SOURCE_TIMEOUT_S = 60
+
+
+async def _run_source(name, collect, ctx: SourceContext, sem: asyncio.Semaphore, emit: Emit):
+    await emit({"type": "source_started", "source": name})
+    t0 = asyncio.get_event_loop().time()
+    report = SourceReport(source=name, ok=False, tool_used=_TOOL_USED.get(name, "fetch"))
+    raws: list[RawEvent] = []
+    try:
+        async with sem:
+            raws = await asyncio.wait_for(collect(ctx), SOURCE_TIMEOUT_S)
+        report.ok = True
+        report.events_found = len(raws)
+    except asyncio.TimeoutError:
+        report.error = f"source timed out after {SOURCE_TIMEOUT_S}s"
+    except TinyFishAllowanceExhausted:
+        report.error = "TinyFish daily allowance exhausted"
+    except Exception as e:  # noqa: BLE001 - any source failure -> ok=False report
+        report.error = f"{type(e).__name__}: {e}"
+    report.ms = int((asyncio.get_event_loop().time() - t0) * 1000)
+
+    # source_done carries the SourceReport fields flat (UI contract).
+    await emit({"type": "source_done", **report.model_dump()})
+    await emit({"type": "partial_events", "source": name, "count": len(raws)})
+    return report, raws
 
 
 async def run_pipeline(run: RunState, emit: Emit, client: RadarTinyFish) -> None:
-    """Drive one run to completion, emitting SSE events as it goes.
-
-    Never raises: fatal problems are reported via an `error` event and leave
-    the run in status "error".
-    """
     run.status = "running"
+    now = datetime.now(config.IST)
+    today = now.date()
+    ctx = SourceContext(client=client, profile=run.profile, today=today, now=now)
+
     try:
-        for stage in STAGES:
+        # ---- discovery -----------------------------------------------------
+        await emit({"type": "stage", "stage": "discovery"})
+        sem = asyncio.Semaphore(4)
+        results = await asyncio.gather(
+            *[_run_source(name, collect, ctx, sem, emit) for name, collect in SOURCES.items()]
+        )
+        reports = [r for r, _ in results]
+        raws: list[RawEvent] = [rw for _, rws in results for rw in rws]
+        run.sources = reports
+
+        # ---- extraction (detail pages deferred) ----------------------------
+        await emit({"type": "stage", "stage": "extraction"})
+
+        # ---- normalise -----------------------------------------------------
+        await emit({"type": "stage", "stage": "normalise"})
+        events: list[Event] = []
+        for raw in raws:
+            try:
+                ev = build_event(raw, now)
+            except Exception:
+                ev = None
+            if ev and keep_in_window(ev, today, run.profile.window_days):
+                events.append(ev)
+
+        # ---- dedup / eligibility / verify / rank (filled in M3-M5) ---------
+        for stage in STAGES_AFTER:
             await emit({"type": "stage", "stage": stage})
 
-            # M1 only: during discovery, do one free connectivity search so the
-            # client's counter/trace path is exercised and the UI sees a real
-            # tool_call event. Replaced by real source collection in M2.
-            if stage == "discovery" and config.tinyfish_key_set() and config.selftest_enabled():
-                try:
-                    await client.search("hackathon India", location="IN", page=0)
-                except Exception:
-                    # A failed self-test already emitted a tool_call(ok=False);
-                    # it must not break the skeleton run.
-                    pass
-
-            await asyncio.sleep(0.05)  # let the event loop flush SSE to subscribers
-
+        run.events = events
         run.calls = client.calls
         run.status = "done"
         run.finished_at = datetime.now(config.IST)
@@ -57,8 +98,8 @@ async def run_pipeline(run: RunState, emit: Emit, client: RadarTinyFish) -> None
             "excluded": len(run.excluded),
             "calls": run.calls,
         })
-    except Exception as e:  # pragma: no cover - defensive, pipeline catches its own
+    except Exception as e:  # pragma: no cover - top-level safety net
         run.status = "error"
         run.calls = client.calls
         run.finished_at = datetime.now(config.IST)
-        await emit({"type": "error", "message": str(e)})
+        await emit({"type": "error", "message": f"{type(e).__name__}: {e}"})

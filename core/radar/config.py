@@ -7,11 +7,15 @@ they are read live rather than frozen at import time.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
-# Load .env if present. Never raises if the file is missing.
+# Load core/.env explicitly (next to the package) so it is found regardless of
+# the current working directory, then fall back to a CWD search. Never raises.
+_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(_ENV_PATH)
 load_dotenv()
 
 # ---- Constants -------------------------------------------------------------
